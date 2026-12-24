@@ -1,0 +1,14 @@
+{
+  "name": "safesignal-backend",
+  "version": "1.0.0",
+  "description": "SafeSignal Real-Time Emergency Incident Gateway & SMS Webhook",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "cors": "^2.8.5",
+    "ws": "^8.17.0"
+  }
+}

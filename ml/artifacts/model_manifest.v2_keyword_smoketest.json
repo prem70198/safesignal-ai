@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "model_id": "safesignal_v2_keyword_smoketest",
+  "model_version": "TBD",
+  "sha256": "08defc463bda8138b1f395cd179c9b3d08db8fca83c5a0e932d128de07c404e3",
+  "min_app_version": "TBD",
+  "framework": "tflite",
+  "audio": {
+    "sample_rate_hz": 16000,
+    "channels": 1,
+    "encoding": "pcm16_to_float32",
+    "range": [
+      -1.0,
+      1.0
+    ]
+  },
+  "input": {
+    "tensor_index": 0,
+    "dtype": "float32",
+    "shape": [
+      1,
+      32000
+    ],
+    "preprocessing": "inside_model"
+  },
+  "window_samples": 32000,
+  "hop_samples": 16000,
+  "output": {
+    "tensor_index": 0,
+    "activation": "softmax",
+    "labels": [
+      "ambient",
+      "normal_speech",
+      "scream_panic",
+      "distress_keyword"
+    ]
+  },
+  "trigger_classes": [
+    "scream_panic",
+    "distress_keyword"
+  ],
+  "thresholds": {
+    "distress": "TBD from N-03",
+    "gate_rms_db": "TBD from F-08"
+  },
+  "temporal_vote": {
+    "windows": 3,
+    "required": 2
+  },
+  "cooldown_seconds": "TBD from N-03",
+  "eval_report": "TBD",
+  "known_weak_spots": [
+    "D-06 v2 Hindi/Hinglish keyword scaffold; untrained weights require consented Hindi/Hinglish dataset calibration."
+  ]
+}

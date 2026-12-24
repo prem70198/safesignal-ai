@@ -1,0 +1,93 @@
+name: Shorebird Patch (Android Dart OTA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Base release version to patch (blank = latest pubspec version, e.g. 1.0.0+1)'
+        required: false
+        default: ''
+        type: string
+      track:
+        description: 'Shorebird track (stable, beta, staging)'
+        required: false
+        default: 'stable'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  patch-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile_app
+
+    env:
+      GITHUB_RELEASES_REPO: ${{ github.repository }}
+      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      SAFESIGNAL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      SAFESIGNAL_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      SAFESIGNAL_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Shorebird configuration
+        run: |
+          if [ -z "$SHOREBIRD_TOKEN" ] || [ ! -f "shorebird.yaml" ]; then
+            echo "::error::Add SHOREBIRD_TOKEN secret and commit mobile_app/shorebird.yaml (from 'shorebird init') before running patches."
+            exit 1
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Decode permanent Android release keystore
+        run: |
+          KEYSTORE_FILE="${RUNNER_TEMP}/safesignal-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          echo "SAFESIGNAL_KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+
+      - name: Restore google-services.json from secret
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::error::Missing GOOGLE_SERVICES_JSON_BASE64 secret."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+
+      - name: Setup Shorebird
+        uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
+      - name: Push Shorebird Dart patch
+        env:
+          INPUT_RELEASE_VERSION: ${{ inputs.release_version }}
+          INPUT_TRACK: ${{ inputs.track }}
+        run: |
+          if [ -n "$INPUT_RELEASE_VERSION" ]; then
+            shorebird patch android \
+              --track="${INPUT_TRACK}" \
+              --release-version="${INPUT_RELEASE_VERSION}" \
+              --dart-define=GITHUB_RELEASES_REPO="${GITHUB_RELEASES_REPO}"
+          else
+            shorebird patch android \
+              --track="${INPUT_TRACK}" \
+              --dart-define=GITHUB_RELEASES_REPO="${GITHUB_RELEASES_REPO}"
+          fi
+
+      - name: Clean up temporary secrets
+        if: always()
+        working-directory: .
+        run: |
+          rm -f "${RUNNER_TEMP}/safesignal-release.jks"
+          rm -f "mobile_app/android/app/google-services.json"

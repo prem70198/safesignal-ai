@@ -1,0 +1,9 @@
+# Copy this file to android/key.properties (gitignored) and fill in your values.
+# You can generate a permanent release keystore with:
+#   powershell -ExecutionPolicy Bypass -File mobile_app/scripts/create_release_keystore.ps1
+#
+# Paths are relative to mobile_app/android/ (or absolute).
+storeFile=app/safesignal-release.jks
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyAlias=safesignal
+keyPassword=CHANGE_ME_KEY_PASSWORD

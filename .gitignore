@@ -1,0 +1,121 @@
+# ==============================================================================
+# SafeSignal Root .gitignore
+# Keeps secrets, signing keys, local Firebase configs, build artifacts, APKs,
+# virtual environments, IDE state, and unused root files out of Git history.
+# ==============================================================================
+
+# --- Secrets, environment files & signing credentials ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+key.properties
+local.properties
+*service-account*.json
+*firebase-adminsdk*.json
+credentials.json
+secrets/
+*.secret
+.npmrc
+*.htpasswd
+
+# --- Firebase platform config (keep locally; pass via GOOGLE_SERVICES_JSON_BASE64 in CI) ---
+google-services.json
+GoogleService-Info.plist
+firebase_options.dart
+
+# --- Release binaries & large build outputs (publish via GitHub Releases) ---
+/releases/
+/dist/
+*.apk
+*.aab
+*.ipa
+*.apks
+*.map
+app.*.symbols
+app.*.map.json
+
+# --- Flutter / Dart ---
+**/.dart_tool/
+**/.packages
+**/.pub-cache/
+**/.pub/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/build/
+**/coverage/
+**/.widget_preview/
+**/doc/api/
+**/ios/Flutter/.last_build_id
+
+# --- Android / Gradle / CMake ---
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/captures/
+mobile_app/android/app/debug/
+mobile_app/android/app/profile/
+mobile_app/android/app/release/
+
+# --- Node.js ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# --- Python ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Databases & local runtime state ---
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+
+# --- Logs, temp & OS files ---
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# --- IDE / Editor state ---
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# --- Local AI agent skills & runtime hooks (keep .github/workflows/ tracked) ---
+.agents/
+skills-lock.json
+.github/modernize/
+
+# --- Unused root-level whisper.cpp/ggml copies ---
+# Active Android native build uses mobile_app/android/third_party/whisper.cpp/
+/CMakeLists.txt
+/cmake/
+/ggml-*
+/ggml.*
+/include/
+/src/
+/whisper.cpp/

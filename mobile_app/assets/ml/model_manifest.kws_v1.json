@@ -1,0 +1,59 @@
+{
+  "schema_version": 2,
+  "model_id": "safesignal_kws_v1",
+  "model_version": "2.1.0",
+  "sha256": "b89cb17941dd4ef99bc6e00338109d1659ee90295997b49af6bee446ae0f79c4",
+  "min_app_version": "1.0.0",
+  "framework": "tflite",
+  "audio": {
+    "sample_rate_hz": 16000,
+    "channels": 1,
+    "encoding": "pcm16_to_float32",
+    "range": [
+      -1.0,
+      1.0
+    ]
+  },
+  "input": {
+    "tensor_index": 0,
+    "dtype": "float32",
+    "shape": [
+      1,
+      16000
+    ],
+    "preprocessing": "inside_model"
+  },
+  "window_samples": 16000,
+  "hop_samples": 4000,
+  "output": {
+    "tensor_index": 0,
+    "activation": "softmax",
+    "labels": [
+      "ambient_noise",
+      "speech_chatter",
+      "help",
+      "bachao"
+    ]
+  },
+  "trigger_classes": [
+    "help",
+    "bachao"
+  ],
+  "thresholds": {
+    "distress": 0.5,
+    "gate_rms_db": -44.0
+  },
+  "temporal_vote": {
+    "windows": 3,
+    "required": 3,
+    "window_seconds": 12.0,
+    "min_interval_seconds": 0.35
+  },
+  "cooldown_seconds": 20,
+  "eval_report": "ml/MODEL_CARD.md",
+  "known_weak_spots": [
+    "4-class SafeSignal_DSCNN serves as Tier-1 KWS for spoken/shouted 'help' and 'bachao'; non-verbal screams rely on AcousticScreamDetector and offline verification relies on Tier-2 WhisperCppVerifierDetector.",
+    "Extreme close-range mic clipping on non-verbal scream-heavy shouts (e.g. help_scream_close_0065) may score sub-threshold on Tier-1 alone and requires Tier-2 Whisper + AcousticScreamDetector cascade confirmation.",
+    "Pocket/bag muffled attenuation requires physical Android device calibration before wide campus rollout (F-06)."
+  ]
+}

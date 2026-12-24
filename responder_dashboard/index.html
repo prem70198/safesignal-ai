@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeSignal - Campus Security & Guard Dispatch Room</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0A0F1D;
+      --bg-surface: #121A2D;
+      --bg-card: #18233C;
+      --border: rgba(255, 255, 255, 0.08);
+      --teal: #14B8A6;
+      --teal-light: #5EE0D1;
+      --red: #EF4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+      --amber: #F59E0B;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .badge-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--teal);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #06201D;
+      font-weight: 800;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(20, 184, 166, 0.12);
+      color: var(--teal-light);
+      border: 1px solid rgba(20, 184, 166, 0.3);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--teal);
+    }
+    .status-dot.active {
+      background: var(--red);
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.9); opacity: 0.8; }
+      50% { transform: scale(1.4); opacity: 1; }
+      100% { transform: scale(0.9); opacity: 0.8; }
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 380px 1fr 340px;
+      overflow: hidden;
+    }
+    .panel {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .incident-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .incident-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .incident-card:hover {
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .incident-card.selected {
+      border-color: var(--teal);
+      background: #1C2B4B;
+    }
+    .incident-card.urgent {
+      border-left: 4px solid var(--red);
+    }
+    .tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .tag-confirmed {
+      background: var(--red-soft);
+      color: #F87171;
+    }
+    .tag-unconfirmed {
+      background: var(--amber-soft);
+      color: #FBBF24;
+    }
+    .map-container {
+      position: relative;
+      background: #0E1628;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .map-canvas {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+    }
+    .map-overlay {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(18, 26, 45, 0.9);
+      backdrop-filter: blur(8px);
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: flex;
+      gap: 16px;
+      font-size: 13px;
+    }
+    .detail-panel {
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+    }
+    .action-btn {
+      width: 100%;
+      height: 48px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s ease;
+    }
+    .btn-red {
+      background: var(--red);
+      color: #fff;
+    }
+    .btn-teal {
+      background: var(--teal);
+      color: #06201D;
+    }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-outline:hover {
+      background: var(--bg-card);
+    }
+    .meta-box {
+      background: var(--bg-card);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .meta-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .meta-value {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .tag-teal {
+      background: rgba(20, 184, 166, 0.16);
+      color: var(--teal-light);
+    }
+    .tag-abuse {
+      background: var(--amber-soft);
+      color: #FBBF24;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+    .tab-bar {
+      display: flex;
+      gap: 6px;
+      padding: 10px 12px 0 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 6px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      color: var(--teal-light);
+      border-bottom-color: var(--teal);
+    }
+    .input-field {
+      width: 100%;
+      background: var(--bg-dark);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .input-field:focus {
+      outline: none;
+      border-color: var(--teal);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 10, 20, 0.84);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-backdrop.hidden {
+      display: none;
+    }
+    .modal-card {
+      width: 420px;
+      max-width: 92vw;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .error-banner {
+      background: var(--red-soft);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #FCA5A5;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      display: none;
+    }
+    .timeline-box {
+      background: var(--bg-card);
+      border-radius: 12px;
+      padding: 10px 12px;
+      max-height: 120px;
+      overflow-y: auto;
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="modal-backdrop" id="loginModal">
+  <form class="modal-card" onsubmit="submitStaffLogin(event)">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <div class="badge-icon">S</div>
+      <div>
+        <div style="font-size: 17px; font-weight: 800;">Guard &amp; Supervisor Sign-In</div>
+        <div style="font-size: 12px; color: var(--text-muted);">Argon2 + RFC-6238 TOTP MFA (FastAPI Gateway)</div>
+      </div>
+    </div>
+
+    <div class="error-banner" id="loginError"></div>
+
+    <div>
+      <label class="meta-label" for="cfgApiBase">Gateway API Base URL</label>
+      <input class="input-field" id="cfgApiBase" type="url" required placeholder="http://127.0.0.1:8000" style="margin-top: 4px;">
+    </div>
+    <div>
+      <label class="meta-label" for="loginEmail">Staff Email</label>
+      <input class="input-field" id="loginEmail" type="email" required placeholder="guard@campus.edu" autocomplete="username" style="margin-top: 4px;">
+    </div>
+    <div>
+      <label class="meta-label" for="loginPassword">Password</label>
+      <input class="input-field" id="loginPassword" type="password" required placeholder="Enter staff password" autocomplete="current-password" style="margin-top: 4px;">
+    </div>
+    <div>
+      <label class="meta-label" for="loginMfa">6-Digit TOTP MFA Code</label>
+      <input class="input-field" id="loginMfa" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="6-digit TOTP code" style="margin-top: 4px; font-family: 'JetBrains Mono', monospace;">
+    </div>
+
+    <button class="action-btn btn-teal" type="submit" id="loginSubmitBtn">Authenticate &amp; Connect Desk</button>
+  </form>
+</div>
+
+<header>
+  <div class="brand">
+    <div class="badge-icon">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"></path></svg>
+    </div>
+    <div>
+      <div style="font-size: 17px; font-weight: 800; letter-spacing: -0.02em;">SafeSignal Control Room</div>
+      <div style="font-size: 12px; color: var(--text-muted);" id="staffBadge">Not Signed In</div>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <button class="action-btn btn-outline" style="width: auto; height: 36px; padding: 0 12px; font-size: 12px;" onclick="refreshDashboardData()">
+      Refresh
+    </button>
+    <button class="action-btn btn-outline" style="width: auto; height: 36px; padding: 0 12px; font-size: 12px;" onclick="runEscalationCheck()">
+      Run SLA Check
+    </button>
+    <button class="action-btn btn-outline" style="width: auto; height: 36px; padding: 0 12px; font-size: 12px;" onclick="signOutStaff()">
+      Sign Out
+    </button>
+    <div class="status-pill">
+      <div class="status-dot" id="wsDot"></div>
+      <span id="wsStatus">Awaiting Staff Auth…</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Incident Queue Panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Campus Dispatch Queue</div>
+      <div style="font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--bg-card);" id="incidentCount">0 Active</div>
+    </div>
+    <div class="tab-bar">
+      <button class="tab-btn active" id="tabIncidentsBtn" onclick="switchQueueTab('incidents')">Incidents</button>
+      <button class="tab-btn" id="tabAbuseBtn" onclick="switchQueueTab('abuse')">Abuse Reviews (<span id="abuseCount">0</span>)</button>
+    </div>
+    <div class="incident-list" id="incidentList">
+      <!-- Populated via FastAPI /v1/staff/incidents + /ws/staff -->
+    </div>
+  </div>
+
+  <!-- Live Map View -->
+  <div class="map-container">
+    <div class="map-overlay">
+      <div><b>Zone:</b> <span id="mapZoneLabel">North Campus &amp; Science Quad</span></div>
+      <div><b>GPS Precision:</b> <span id="mapAccuracy">± 5.2 m (High)</span></div>
+      <div><b>Gateway:</b> <span id="mapGatewayStatus">Disconnected</span></div>
+    </div>
+
+    <!-- Interactive Campus SVG Map -->
+    <svg class="map-canvas" id="campusMap" viewBox="0 0 800 600">
+      <defs>
+        <radialGradient id="beaconGlow">
+          <stop offset="0%" stop-color="#EF4444" stop-opacity="0.8"/>
+          <stop offset="60%" stop-color="#EF4444" stop-opacity="0.2"/>
+          <stop offset="100%" stop-color="#EF4444" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- Campus Streets -->
+      <path d="M50 150 L750 120 M50 320 L750 340 M50 480 L750 490 M200 40 L180 560 M420 40 L450 560 M620 40 L600 560" stroke="#1E2A44" stroke-width="18" fill="none"/>
+      <path d="M50 150 L750 120 M50 320 L750 340 M50 480 L750 490 M200 40 L180 560 M420 40 L450 560 M620 40 L600 560" stroke="#2B3C60" stroke-width="2" stroke-dasharray="8 8" fill="none"/>
+
+      <!-- Campus Buildings -->
+      <g fill="#162238" stroke="rgba(255,255,255,0.06)">
+        <rect x="70" y="60" width="100" height="70" rx="8"/>
+        <text x="120" y="100" fill="#64748B" font-size="11" text-anchor="middle" font-weight="600">Library</text>
+
+        <rect x="230" y="170" width="160" height="120" rx="10"/>
+        <text x="310" y="235" fill="#64748B" font-size="12" text-anchor="middle" font-weight="700">Hostel Block A</text>
+
+        <rect x="470" y="180" width="120" height="100" rx="8"/>
+        <text x="530" y="235" fill="#64748B" font-size="11" text-anchor="middle" font-weight="600">Student Center</text>
+
+        <rect x="230" y="360" width="140" height="90" rx="8"/>
+        <text x="300" y="410" fill="#64748B" font-size="11" text-anchor="middle" font-weight="600">Science Labs</text>
+
+        <rect x="480" y="370" width="110" height="80" rx="8"/>
+        <text x="535" y="415" fill="#64748B" font-size="11" text-anchor="middle" font-weight="600">Dining Hall</text>
+      </g>
+
+      <!-- Moving GPS Target Beacon (Animated + Dynamic N-07 Accuracy Ring) -->
+      <g id="liveTarget" transform="translate(310, 260)">
+        <circle id="mapAccuracyRing" cx="0" cy="0" r="36" fill="rgba(239,68,68,0.12)" stroke="#EF4444" stroke-width="2" stroke-dasharray="6 4"/>
+        <circle cx="0" cy="0" r="45" fill="url(#beaconGlow)">
+          <animate attributeName="r" values="30;60;30" dur="2s" repeatCount="indefinite"/>
+        </circle>
+        <circle cx="0" cy="0" r="10" fill="#fff" stroke="#EF4444" stroke-width="4"/>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Incident Details Panel -->
+  <div class="detail-panel">
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <div style="width: 48px; height: 48px; border-radius: 50%; background: #233352; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px;" id="detailAvatar">
+        --
+      </div>
+      <div style="flex: 1;">
+        <div style="font-size: 18px; font-weight: 800;" id="detailName">No Incident Selected</div>
+        <div style="font-size: 13px; color: var(--text-muted);" id="detailPhone">Sign in to view active campus incidents</div>
+      </div>
+    </div>
+
+    <div id="detailAbusePill" class="tag tag-abuse" style="display: none; text-align: center;">
+      ABUSE REVIEW FLAGGED · REPEAT FALSE ALARMS (N-10)
+    </div>
+
+    <div class="meta-box">
+      <div class="meta-label">Incident ID &amp; Status</div>
+      <div class="meta-value" id="detailId">—</div>
+    </div>
+
+    <div class="meta-box">
+      <div class="meta-label">Trigger &amp; Confirmation</div>
+      <div class="meta-value" style="color: #F87171;" id="detailState">—</div>
+    </div>
+
+    <div class="meta-box">
+      <div class="meta-label">Live GPS Coordinates</div>
+      <div class="meta-value" id="detailCoords">—</div>
+    </div>
+
+    <div class="meta-box">
+      <div class="meta-label">Assigned Responder</div>
+      <div class="meta-value" style="color: var(--teal-light);" id="detailResponder">Pending Patrol Assignment</div>
+    </div>
+
+    <div class="meta-box" id="detailAckBox" style="border: 1px solid rgba(245, 158, 11, 0.35);">
+      <div class="meta-label">Acknowledgment Timer &amp; 112 Fallback</div>
+      <div class="meta-value" style="color: var(--amber);" id="detailAckTimer">Ack within 02:00 (Guard Desk)</div>
+    </div>
+
+    <div class="timeline-box" id="detailTimeline">
+      <div>Event timeline will appear when an incident is selected.</div>
+    </div>
+
+    <div>
+      <label class="meta-label" for="responderInput">Patrol Unit / Officer</label>
+      <input class="input-field" id="responderInput" type="text" value="Patrol Team Delta (Hostel Gate 2)" style="margin-top: 4px;">
+    </div>
+
+    <button class="action-btn btn-teal" onclick="assignPatrol()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2l3 7h7l-5.5 4 2 7-6.5-4.5-6.5 4.5 2-7-5.5-4h7z"/></svg>
+      Acknowledge &amp; Dispatch Patrol
+    </button>
+
+    <button class="action-btn btn-red" onclick="callWearer()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>
+      Call Wearer Directly
+    </button>
+
+    <div>
+      <label class="meta-label" for="closeOutcomeInput">Closure Outcome Note</label>
+      <input class="input-field" id="closeOutcomeInput" type="text" value="Patrol arrived on site. Wearer confirmed safe." style="margin-top: 4px;">
+    </div>
+
+    <button class="action-btn btn-outline" onclick="resolveSelectedIncident()">
+      Close Incident on Gateway
+    </button>
+  </div>
+</main>
+
+<script>
+  let socket = null;
+  let pingTimer = null;
+  let reconnectTimer = null;
+  let activeIncidents = [];
+  let abuseReviews = [];
+  let selectedIncident = null;
+  let selectedDossier = null;
+  let activeTab = 'incidents';
+  let lastEventId = null;
+
+  function resolveDefaultApiBase() {
+    const params = new URLSearchParams(window.location.search);
+    const paramApi = params.get('api');
+    if (paramApi) return paramApi.replace(/\/+$/, '');
+    const stored = sessionStorage.getItem('ss_api_base');
+    if (stored) return stored.replace(/\/+$/, '');
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      return window.location.origin.replace(/\/+$/, '');
+    }
+    return 'http://127.0.0.1:8000';
+  }
+
+  let apiBaseUrl = resolveDefaultApiBase();
+  let authSession = null;
+
+  function escapeHtml(raw) {
+    return String(raw ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function initialsOf(name) {
+    const parts = String(name || 'SS').trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return String(name || 'SS').slice(0, 2).toUpperCase();
+  }
+
+  function authHeaders() {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authSession && authSession.access_token) {
+      headers['Authorization'] = `Bearer ${authSession.access_token}`;
+    }
+    return headers;
+  }
+
+  async function apiFetch(path, options = {}) {
+    const res = await fetch(`${apiBaseUrl}${path}`, {
+      ...options,
+      headers: { ...authHeaders(), ...(options.headers || {}) },
+    });
+    if (res.status === 401) {
+      signOutStaff('Session expired. Please re-authenticate with Argon2 + TOTP MFA.');
+      throw new Error('Unauthorized');
+    }
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const err = await res.json();
+        msg = err.detail || err.title || msg;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  function normalizeIncident(inc) {
+    const loc = inc.latest_location || inc.location || {};
+    const lat = Number(loc.latitude ?? loc.lat ?? 18.5204);
+    const lng = Number(loc.longitude ?? loc.lng ?? 73.8567);
+    const accM = Number(loc.accuracy_m ?? 8.0);
+    return {
+      ...inc,
+      wearerName: inc.wearer_name || inc.wearerName || 'Wearer',
+      wearerPhone: inc.wearer_phone || inc.wearerPhone || 'Masked pre-ack',
+      triggerType: inc.trigger || inc.triggerType || 'sos',
+      confirmationState: inc.confirmation || inc.confirmationState || 'confirmed',
+      createdAt: inc.started_at || inc.createdAt || new Date().toISOString(),
+      latest_location: { latitude: lat, longitude: lng, accuracy_m: accM },
+    };
+  }
+
+  async function submitStaffLogin(evt) {
+    evt.preventDefault();
+    const errEl = document.getElementById('loginError');
+    const btn = document.getElementById('loginSubmitBtn');
+    errEl.style.display = 'none';
+    btn.disabled = true;
+    btn.textContent = 'Verifying Credentials & TOTP…';
+
+    try {
+      apiBaseUrl = document.getElementById('cfgApiBase').value.trim().replace(/\/+$/, '');
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const mfa_code = document.getElementById('loginMfa').value.trim();
+
+      const resp = await fetch(`${apiBaseUrl}/v1/auth/staff/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, mfa_code }),
+      });
+      const body = await resp.json();
+      if (!resp.ok) {
+        throw new Error(body.detail || body.title || 'Authentication failed');
+      }
+
+      authSession = body;
+      sessionStorage.setItem('ss_api_base', apiBaseUrl);
+      sessionStorage.setItem('ss_staff_session', JSON.stringify(body));
+      document.getElementById('loginModal').classList.add('hidden');
+      updateStaffHeader();
+      await refreshDashboardData();
+      initWebSocket();
+    } catch (e) {
+      errEl.textContent = e.message || 'Sign-in failed';
+      errEl.style.display = 'block';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Authenticate & Connect Desk';
+    }
+  }
+
+  function signOutStaff(reason) {
+    authSession = null;
+    sessionStorage.removeItem('ss_staff_session');
+    if (socket) {
+      try { socket.close(); } catch (_) {}
+      socket = null;
+    }
+    if (pingTimer) clearInterval(pingTimer);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    document.getElementById('staffBadge').textContent = 'Not Signed In';
+    document.getElementById('wsStatus').textContent = 'Awaiting Staff Auth…';
+    document.getElementById('mapGatewayStatus').textContent = 'Disconnected';
+    document.getElementById('loginModal').classList.remove('hidden');
+    if (reason) {
+      const errEl = document.getElementById('loginError');
+      errEl.textContent = reason;
+      errEl.style.display = 'block';
+    }
+  }
+
+  function updateStaffHeader() {
+    if (!authSession || !authSession.user) return;
+    const u = authSession.user;
+    const sites = Array.isArray(u.assigned_sites) && u.assigned_sites.length ? u.assigned_sites.join(', ') : 'all sites';
+    document.getElementById('staffBadge').textContent = `${u.name} (${u.role} · ${sites})`;
+  }
+
+  async function refreshDashboardData() {
+    if (!authSession) return;
+    try {
+      const [incidents, reviews] = await Promise.all([
+        apiFetch('/v1/staff/incidents'),
+        apiFetch('/v1/staff/abuse-reviews'),
+      ]);
+      activeIncidents = (Array.isArray(incidents) ? incidents : []).map(normalizeIncident);
+      abuseReviews = Array.isArray(reviews) ? reviews : [];
+      document.getElementById('abuseCount').textContent = String(abuseReviews.length);
+      renderQueue();
+      if (selectedIncident) {
+        const refreshed = activeIncidents.find(i => i.id === selectedIncident.id);
+        if (refreshed) {
+          await selectIncident(refreshed);
+        }
+      } else if (activeIncidents.length > 0) {
+        await selectIncident(activeIncidents[0]);
+      }
+    } catch (e) {
+      console.error('Dashboard refresh error:', e);
+    }
+  }
+
+  function initWebSocket() {
+    if (!authSession || !authSession.access_token) return;
+    if (socket) {
+      try { socket.close(); } catch (_) {}
+    }
+    if (pingTimer) clearInterval(pingTimer);
+
+    const wsProtoBase = apiBaseUrl.replace(/^http/, 'ws');
+    const sites = (authSession.user && Array.isArray(authSession.user.assigned_sites))
+      ? authSession.user.assigned_sites.join(',')
+      : '';
+    const qs = new URLSearchParams({ token: authSession.access_token });
+    if (sites) qs.set('sites', sites);
+    if (lastEventId) qs.set('last_event_id', lastEventId);
+
+    socket = new WebSocket(`${wsProtoBase}/ws/staff?${qs.toString()}`);
+
+    socket.onopen = () => {
+      document.getElementById('wsDot').classList.add('active');
+      document.getElementById('wsStatus').textContent = 'Connected (/ws/staff)';
+      document.getElementById('mapGatewayStatus').textContent = 'WebSocket Live';
+      pingTimer = setInterval(() => {
+        if (socket && socket.readyState === WebSocket.OPEN) socket.send('ping');
+      }, 25000);
+    };
+
+    socket.onmessage = async (event) => {
+      if (event.data === 'pong') return;
+      let env;
+      try { env = JSON.parse(event.data); } catch (_) { return; }
+      if (env.id) lastEventId = env.id;
+
+      const incId = env.incident_id;
+      const data = env.data || {};
+      if (env.type === 'incident.created') {
+        await refreshDashboardData();
+        const created = activeIncidents.find(i => i.id === incId);
+        if (created) await selectIncident(created);
+        playAlarmChime();
+      } else if (env.type === 'location.updated' && incId) {
+        const target = activeIncidents.find(i => i.id === incId);
+        if (target) {
+          target.latest_location = {
+            latitude: data.latitude ?? target.latest_location.latitude,
+            longitude: data.longitude ?? target.latest_location.longitude,
+            accuracy_m: data.accuracy_m ?? target.latest_location.accuracy_m,
+          };
+          if (data.campus_zone_label) target.campus_zone_label = data.campus_zone_label;
+          if (data.location_hint) target.location_hint = data.location_hint;
+          if (typeof data.is_indoor_low_accuracy === 'boolean') target.is_indoor_low_accuracy = data.is_indoor_low_accuracy;
+          if (selectedIncident && selectedIncident.id === incId) updateMapAndDetails(target, selectedDossier);
+        }
+      } else if (env.type === 'incident.escalated' && incId) {
+        await refreshDashboardData();
+        playAlarmChime();
+      } else if (env.type === 'staff.acknowledged' || env.type === 'staff.assigned' || env.type === 'incident.closed') {
+        await refreshDashboardData();
+      }
+    };
+
+    socket.onclose = () => {
+      if (pingTimer) clearInterval(pingTimer);
+      document.getElementById('wsDot').classList.remove('active');
+      document.getElementById('wsStatus').textContent = 'Disconnected (Retrying…)';
+      document.getElementById('mapGatewayStatus').textContent = 'Reconnecting…';
+      if (authSession) {
+        reconnectTimer = setTimeout(initWebSocket, 3000);
+      }
+    };
+  }
+
+  function switchQueueTab(tab) {
+    activeTab = tab;
+    document.getElementById('tabIncidentsBtn').classList.toggle('active', tab === 'incidents');
+    document.getElementById('tabAbuseBtn').classList.toggle('active', tab === 'abuse');
+    renderQueue();
+  }
+
+  function renderQueue() {
+    const list = document.getElementById('incidentList');
+    const openCount = activeIncidents.filter(i => i.status !== 'closed' && i.status !== 'resolved' && i.status !== 'cancelled').length;
+    document.getElementById('incidentCount').textContent = `${openCount} Active`;
+    list.innerHTML = '';
+
+    if (activeTab === 'abuse') {
+      if (abuseReviews.length === 0) {
+        list.innerHTML = '<div style="text-align:center; padding:40px 20px; color:var(--text-muted);">No repeat false-alarm accounts flagged for human review.</div>';
+        return;
+      }
+      abuseReviews.forEach((rev) => {
+        const card = document.createElement('div');
+        card.className = 'incident-card';
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <div style="font-weight:700; font-size:14px;">${escapeHtml(rev.user_id)}</div>
+            <span class="tag tag-abuse">${escapeHtml(rev.status)}</span>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(rev.reason)}</div>
+          <div style="font-size:11px; color:#64748B; margin-top:4px;">Count: ${escapeHtml(rev.false_alarm_count)} · ${escapeHtml(rev.created_at)}</div>
+        `;
+        list.appendChild(card);
+      });
+      return;
+    }
+
+    if (activeIncidents.length === 0) {
+      list.innerHTML = `
+        <div style="text-align: center; padding: 40px 20px; color: var(--text-muted);">
+          <div style="font-weight: 700;">Campus Quad Safe</div>
+          <div style="font-size: 13px; margin-top: 4px;">No active distress alarms reported for your assigned site(s).</div>
+        </div>
+      `;
+      return;
+    }
+
+    activeIncidents.forEach((inc) => {
+      const isUrgent = inc.status === 'escalated' || String(inc.confirmationState).includes('confirm') || inc.status === 'open';
+      const card = document.createElement('div');
+      card.className = `incident-card ${isUrgent ? 'urgent' : ''} ${selectedIncident && selectedIncident.id === inc.id ? 'selected' : ''}`;
+      card.onclick = () => selectIncident(inc);
+
+      const abuseBadge = inc.abuse_flagged ? '<span class="tag tag-abuse">FLAGGED</span>' : '';
+      card.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 6px;">
+          <div style="font-weight: 700; font-size: 15px;">${escapeHtml(inc.wearerName)}</div>
+          <div style="display: flex; gap: 4px;">
+            ${abuseBadge}
+            <span class="tag ${isUrgent ? 'tag-confirmed' : 'tag-teal'}">${escapeHtml(inc.status)}</span>
+          </div>
+        </div>
+        <div style="font-size: 12px; color: var(--text-muted);">Trigger: ${escapeHtml(inc.triggerType)} · Site: ${escapeHtml(inc.site_id)}</div>
+        <div style="font-size: 12px; color: #64748B; margin-top: 4px;">ID: ${escapeHtml(inc.id)} · ${new Date(inc.createdAt).toLocaleTimeString()}</div>
+      `;
+      list.appendChild(card);
+    });
+  }
+
+  async function selectIncident(inc) {
+    selectedIncident = inc;
+    selectedDossier = null;
+    renderQueue();
+    updateMapAndDetails(inc, null);
+    try {
+      const dossier = await apiFetch(`/v1/staff/incidents/${encodeURIComponent(inc.id)}`);
+      selectedDossier = dossier;
+      if (dossier && dossier.incident) {
+        selectedIncident = normalizeIncident(dossier.incident);
+        updateMapAndDetails(selectedIncident, dossier);
+      }
+    } catch (e) {
+      console.error('Failed to load dossier:', e);
+    }
+  }
+
+  function updateMapAndDetails(inc, dossier) {
+    document.getElementById('detailAvatar').textContent = initialsOf(inc.wearerName);
+    document.getElementById('detailName').textContent = inc.wearerName;
+    document.getElementById('detailPhone').textContent = inc.wearerPhone;
+    document.getElementById('detailId').textContent = `${inc.id} (${String(inc.status).toUpperCase()})`;
+    document.getElementById('detailState').textContent = `${inc.triggerType} · ${inc.confirmationState}`;
+    document.getElementById('detailAbusePill').style.display = inc.abuse_flagged ? 'block' : 'none';
+
+    const loc = (dossier && dossier.latest_location) || inc.latest_location || {};
+    const lat = Number(loc.latitude ?? 18.5204);
+    const lng = Number(loc.longitude ?? 73.8567);
+    const accM = Number(loc.accuracy_m ?? 8.0);
+    const isIndoorWeak = Boolean(inc.is_indoor_low_accuracy || loc.is_indoor_low_accuracy || accM > 50);
+    const zoneLabel = inc.location_hint || loc.location_hint || inc.campus_zone_label || 'Campus Perimeter';
+
+    document.getElementById('detailCoords').textContent = `${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E (±${Math.round(accM)}m)`;
+    document.getElementById('mapZoneLabel').textContent = zoneLabel;
+    document.getElementById('mapAccuracy').textContent = isIndoorWeak
+      ? `± ${Math.round(accM)} m (Poor Indoor GPS — Last Outdoor Retained)`
+      : `± ${accM.toFixed(1)} m (High)`;
+
+    const targetEl = document.getElementById('liveTarget');
+    if (targetEl) {
+      const sx = Math.max(70, Math.min(730, Math.round(400 + (lng - 73.8567) * 8000)));
+      const sy = Math.max(70, Math.min(530, Math.round(300 - (lat - 18.5204) * 8000)));
+      targetEl.setAttribute('transform', `translate(${sx}, ${sy})`);
+    }
+    const ring = document.getElementById('mapAccuracyRing');
+    if (ring) {
+      const svgRadius = Math.min(130, Math.max(24, accM * 0.9));
+      ring.setAttribute('r', String(Math.round(svgRadius)));
+      ring.setAttribute('stroke', isIndoorWeak ? '#F59E0B' : '#EF4444');
+      ring.setAttribute('fill', isIndoorWeak ? 'rgba(245,158,11,0.14)' : 'rgba(239,68,68,0.12)');
+    }
+
+    const latestAssignment = dossier && Array.isArray(dossier.assignments) && dossier.assignments.length
+      ? dossier.assignments[dossier.assignments.length - 1]
+      : null;
+    document.getElementById('detailResponder').textContent = latestAssignment
+      ? latestAssignment.assigned_to_name
+      : (inc.status === 'acknowledged' ? 'Acknowledged by Guard Desk' : 'Pending Patrol Assignment');
+
+    const tlBox = document.getElementById('detailTimeline');
+    if (dossier && Array.isArray(dossier.timeline) && dossier.timeline.length) {
+      tlBox.innerHTML = dossier.timeline.map((evt) =>
+        `<div><b>${escapeHtml(evt.type)}</b> · ${new Date(evt.at).toLocaleTimeString()} · ${escapeHtml(evt.actor)}</div>`
+      ).join('');
+    } else {
+      tlBox.innerHTML = '<div>Awaiting dossier timeline events…</div>';
+    }
+
+    updateAckTimerBanner(inc);
+  }
+
+  function updateAckTimerBanner(inc) {
+    const el = document.getElementById('detailAckTimer');
+    const box = document.getElementById('detailAckBox');
+    if (!inc) return;
+    if (inc.status === 'closed' || inc.status === 'resolved' || inc.status === 'cancelled') {
+      el.style.color = 'var(--teal-light)';
+      box.style.borderColor = 'var(--teal)';
+      el.textContent = inc.outcome ? `Closed: ${inc.outcome}` : 'Incident Closed';
+      return;
+    }
+    if (inc.status === 'escalated' || inc.fallback_112_triggered) {
+      el.style.color = '#F87171';
+      box.style.borderColor = '#EF4444';
+      el.textContent = 'ESCALATED · NO GUARD ACK · CALL 112 FALLBACK NOW';
+      return;
+    }
+    if (inc.status === 'acknowledged' || inc.status === 'assigned') {
+      el.style.color = 'var(--teal-light)';
+      box.style.borderColor = 'var(--teal)';
+      el.textContent = 'Acknowledged inside SLA window';
+      return;
+    }
+    if (inc.ack_deadline_at) {
+      const remSec = Math.max(0, Math.floor((new Date(inc.ack_deadline_at) - Date.now()) / 1000));
+      const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+      const ss = String(remSec % 60).padStart(2, '0');
+      if (remSec === 0) {
+        el.style.color = '#F87171';
+        box.style.borderColor = '#EF4444';
+        el.textContent = 'SLA OVERDUE (00:00) · ESCALATING TO 112';
+      } else {
+        el.style.color = 'var(--amber)';
+        box.style.borderColor = 'rgba(245, 158, 11, 0.5)';
+        el.textContent = `Ack within ${mm}:${ss} · Else 112 fallback`;
+      }
+    } else {
+      el.style.color = 'var(--amber)';
+      el.textContent = 'Ack within 02:00 (Else Supervisor + 112 fallback)';
+    }
+  }
+
+  setInterval(() => {
+    if (selectedIncident) updateAckTimerBanner(selectedIncident);
+  }, 1000);
+
+  async function assignPatrol() {
+    if (!selectedIncident || !authSession) return;
+    const responderName = document.getElementById('responderInput').value.trim() || 'Patrol Team Delta';
+    try {
+      if (selectedIncident.status === 'open' || selectedIncident.status === 'notified') {
+        await apiFetch(`/v1/staff/incidents/${encodeURIComponent(selectedIncident.id)}/ack`, {
+          method: 'POST',
+          body: JSON.stringify({ notes: `Acknowledged & dispatching ${responderName}` }),
+        });
+      }
+      await apiFetch(`/v1/staff/incidents/${encodeURIComponent(selectedIncident.id)}/assign`, {
+        method: 'POST',
+        body: JSON.stringify({
+          assigned_staff_id: (authSession.user && authSession.user.id) || 'patrol_unit',
+          assigned_staff_name: responderName,
+        }),
+      });
+      await refreshDashboardData();
+    } catch (e) {
+      alert(`Dispatch action failed: ${e.message}`);
+    }
+  }
+
+  async function runEscalationCheck() {
+    if (!authSession) return;
+    try {
+      const res = await apiFetch('/v1/staff/incidents/check-escalations', { method: 'POST' });
+      await refreshDashboardData();
+      if (res.escalated_count > 0) {
+        alert(`SLA Check escalated ${res.escalated_count} unacknowledged incident(s) to 112 fallback.`);
+      }
+    } catch (e) {
+      alert(`SLA check failed: ${e.message}`);
+    }
+  }
+
+  function callWearer() {
+    if (!selectedIncident) return;
+    const phone = selectedIncident.wearerPhone || '';
+    if (!phone || phone.includes('*') || phone.toLowerCase().includes('masked')) {
+      alert('Wearer phone number is masked until guard acknowledgment per SafeSignal privacy rule.');
+      return;
+    }
+    window.location.href = `tel:${phone.replace(/\s+/g, '')}`;
+  }
+
+  async function resolveSelectedIncident() {
+    if (!selectedIncident || !authSession) return;
+    const outcome = document.getElementById('closeOutcomeInput').value.trim() || 'Resolved safely by patrol unit.';
+    const idEnc = encodeURIComponent(selectedIncident.id);
+    try {
+      if (selectedIncident.status === 'open' || selectedIncident.status === 'notified') {
+        await apiFetch(`/v1/staff/incidents/${idEnc}/ack`, {
+          method: 'POST',
+          body: JSON.stringify({ notes: 'Acknowledged prior to closure' }),
+        });
+        selectedIncident.status = 'acknowledged';
+      }
+      if (selectedIncident.status === 'acknowledged') {
+        const responderName = document.getElementById('responderInput').value.trim() || 'Guard Desk Closure';
+        await apiFetch(`/v1/staff/incidents/${idEnc}/assign`, {
+          method: 'POST',
+          body: JSON.stringify({
+            assigned_staff_id: (authSession.user && authSession.user.id) || 'guard_desk',
+            assigned_staff_name: responderName,
+          }),
+        });
+      }
+      await apiFetch(`/v1/staff/incidents/${idEnc}/close`, {
+        method: 'POST',
+        body: JSON.stringify({ outcome }),
+      });
+      await refreshDashboardData();
+    } catch (e) {
+      alert(`Failed to close incident: ${e.message}`);
+    }
+  }
+
+  function playAlarmChime() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch (_) {}
+  }
+
+  window.onload = async () => {
+    document.getElementById('cfgApiBase').value = apiBaseUrl;
+    const rawSession = sessionStorage.getItem('ss_staff_session');
+    if (rawSession) {
+      try {
+        authSession = JSON.parse(rawSession);
+        document.getElementById('loginModal').classList.add('hidden');
+        updateStaffHeader();
+        await refreshDashboardData();
+        initWebSocket();
+      } catch (_) {
+        sessionStorage.removeItem('ss_staff_session');
+      }
+    }
+  };
+</script>
+
+</body>
+</html>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Protective Shield inside safe 66dp adaptive inner zone -->
+    <path android:pathData="M54,24 L76,33.5 V52.5 C76,66.8 66.5,78.5 54,84 C41.5,78.5 32,66.8 32,52.5 V33.5 L54,24 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="76"
+                android:endY="84"
+                android:startX="32"
+                android:startY="24"
+                android:type="linear">
+                <item android:color="#FF2DD4BF" android:offset="0" />
+                <item android:color="#FF14B8A6" android:offset="0.6" />
+                <item android:color="#FF0D9488" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner deep navy core for crisp acoustic wave contrast -->
+    <path
+        android:fillColor="#FF0A1426"
+        android:pathData="M54,29.5 L71,36.8 V52.2 C71,63.7 63.6,73.1 54,77.7 C44.4,73.1 37,63.7 37,52.2 V36.8 L54,29.5 Z" />
+    <!-- Acoustic Waveform Bars inside Shield -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M43.5,51.5 h3.2 v7 h-3.2 z M48.8,45 h3.2 v20 h-3.2 z M54.1,41.5 h3.2 v27 h-3.2 z M59.4,47 h3.2 v16 h-3.2 z M64.7,51.5 h3.2 v7 h-3.2 z" />
+    <!-- Coral Emergency Beacon Dot above central pulse -->
+    <path
+        android:fillColor="#FFFB7185"
+        android:pathData="M55.7,37.8 m-2.3,0 a2.3,2.3 0,1 1,4.6 0 a2.3,2.3 0,1 1,-4.6 0" />
+</vector>
