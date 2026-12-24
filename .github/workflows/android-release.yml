@@ -11,9 +11,9 @@ on:
         required: true
         type: string
       flutter_version:
-        description: 'Flutter version for Shorebird (e.g. latest or 3.47.2)'
+        description: 'Flutter version for Shorebird (matches local project 3.47.2)'
         required: false
-        default: 'latest'
+        default: '3.47.2'
         type: string
 
 permissions:
@@ -110,7 +110,7 @@ jobs:
         env:
           INPUT_FLUTTER_VERSION: ${{ inputs.flutter_version }}
         run: |
-          FLUTTER_VER="${INPUT_FLUTTER_VERSION:-latest}"
+          FLUTTER_VER="${INPUT_FLUTTER_VERSION:-3.47.2}"
           shorebird release android \
             --artifact apk \
             --flutter-version="${FLUTTER_VER}" \
