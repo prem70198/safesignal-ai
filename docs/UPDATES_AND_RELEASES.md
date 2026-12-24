@@ -69,11 +69,10 @@ shorebird init
 ```
 This generates `mobile_app/shorebird.yaml` with your real `app_id`. Commit `mobile_app/shorebird.yaml` (and ensure `pubspec.yaml` includes it under `assets:` — `shorebird init` does this automatically).
 
-Generate a CI token for GitHub Actions:
-```powershell
-shorebird login:ci
-```
-Add that token as GitHub Secret `SHOREBIRD_TOKEN`.
+Create a CI API key for GitHub Actions (Shorebird replaced `shorebird login:ci` with Service Account API keys):
+1. Open https://console.shorebird.dev → your organization → **Settings → Service accounts**.
+2. Create a service account (e.g. `GitHub Actions`) with the **Developer** role.
+3. Under that service account, open **API keys → Create key**, copy the generated key once, and add it as GitHub Secret `SHOREBIRD_TOKEN`.
 
 ---
 
