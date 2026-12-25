@@ -515,5 +515,263 @@ void main() {
       expect(asyncEvt!.soundLabel, 'Distress keyword ("Help")');
       engine.dispose();
     });
+
+    test('Screenshot repro: Bachao x3 + Bch 72% triggers immediately, enforces cooldown telemetry, and re-arms on resetCooldown()', () async {
+      final mgr = ModelManager();
+      final pkg = await mgr.loadFromAssets();
+      final bachaoDscnn = _ScriptedTfliteRunner(const [0.00, 0.28, 0.01, 0.72]);
+      final gw = _ScriptedWhisperGateway(
+        (_) => const WhisperTranscriptionResult(
+          ok: true,
+          rawText: 'Bachao, bachao, bachao.',
+          segments: [WhisperTranscriptSegment(text: 'Bachao, bachao, bachao.', noSpeechProb: 0.05, avgLogProb: -0.25)],
+          inferenceMs: 808.0,
+        ),
+      );
+      final events = <EdgeDetectionEvent>[];
+      int lastAsyncCooldown = -1;
+      int lastAsyncVotes = -1;
+      final engine = EdgeAiEngine(
+        manifest: pkg!.manifest,
+        runner: bachaoDscnn,
+        whisperGateway: gw,
+        onAsyncDetection: events.add,
+        onAsyncTelemetry: (votes, cooldownSec, _, _, _, _) {
+          lastAsyncVotes = votes;
+          lastAsyncCooldown = cooldownSec;
+        },
+      );
+      await engine.initializeDetectors();
+
+      final t0 = DateTime.utc(2026, 12, 25, 19, 53, 0);
+      final voice250 = _loudSpeechHop(samples: 4000, freqHz: 600.0, amp: 0.35);
+      for (int i = 0; i < 4; i++) {
+        engine.processHop(hopSamples: voice250, nowUtc: t0.add(Duration(milliseconds: i * 250)));
+      }
+      engine.processHop(hopSamples: _quietHop(), nowUtc: t0.add(const Duration(milliseconds: 1000)));
+      engine.processHop(hopSamples: _quietHop(), nowUtc: t0.add(const Duration(milliseconds: 1250)));
+      await engine.waitForPendingVerifications();
+
+      expect(events.length, 1);
+      expect(events.first.soundLabel, 'Distress keyword ("Bachao")');
+      expect(lastAsyncVotes, 0);
+      expect(lastAsyncCooldown, 20);
+
+      // 2s later: still in 20s cooldown -> suppressed cleanly and telemetry shows 18s remaining
+      for (int i = 0; i < 4; i++) {
+        engine.processHop(hopSamples: voice250, nowUtc: t0.add(Duration(seconds: 3, milliseconds: i * 250)));
+      }
+      final cooldownHop = engine.processHop(hopSamples: _quietHop(), nowUtc: t0.add(const Duration(seconds: 4)));
+      engine.processHop(hopSamples: _quietHop(), nowUtc: t0.add(const Duration(milliseconds: 4250)));
+      await engine.waitForPendingVerifications();
+      expect(events.length, 1);
+      expect(gw.calls, 1);
+      expect(cooldownHop.telemetry.cooldownRemainingSeconds, inInclusiveRange(17, 19));
+
+      // Wearer taps "I'm Safe" -> resetCooldown() re-arms immediate re-testing at t0 + 6s
+      engine.resetCooldown();
+      for (int i = 0; i < 4; i++) {
+        engine.processHop(hopSamples: voice250, nowUtc: t0.add(Duration(seconds: 6, milliseconds: i * 250)));
+      }
+      engine.processHop(hopSamples: _quietHop(), nowUtc: t0.add(const Duration(seconds: 7)));
+      engine.processHop(hopSamples: _quietHop(), nowUtc: t0.add(const Duration(milliseconds: 7250)));
+      await engine.waitForPendingVerifications();
+
+      expect(events.length, 2);
+      expect(gw.calls, 2);
+      engine.dispose();
+    });
+
+    test('Fused "Helphelphelphelph" triggers while helpful/helpline/batao/hatao/bachchon/casual speech yield 0 votes', () async {
+      final mgr = ModelManager();
+      final pkg = await mgr.loadFromAssets();
+      // False-positive stress: Tier-1 slightly noisy on lookalikes, strong chatter margin on casual talk
+      final noisyDscnn = _ScriptedTfliteRunner(const [0.05, 0.45, 0.25, 0.25]);
+      final transcripts = <String>[
+        'This is very helpful thank you',
+        'Call the helpline number',
+        'Haan batao kya hua hai',
+        'Yaar hatao isko yahan se',
+        'Mere bachchon ko ghar bulao',
+        'Hello chalao dikhao sunao',
+        'Can you help me fix my laptop please?',
+      ];
+      int idx = 0;
+      final gw = _ScriptedWhisperGateway((_) {
+        final t = transcripts[idx % transcripts.length];
+        idx++;
+        return WhisperTranscriptionResult(
+          ok: true,
+          rawText: t,
+          segments: [WhisperTranscriptSegment(text: t, noSpeechProb: 0.05, avgLogProb: -0.20)],
+          inferenceMs: 250.0,
+        );
+      });
+      final events = <EdgeDetectionEvent>[];
+      final engine = EdgeAiEngine(
+        manifest: pkg!.manifest,
+        runner: noisyDscnn,
+        whisperGateway: gw,
+        onAsyncDetection: events.add,
+      );
+      await engine.initializeDetectors();
+
+      final t0 = DateTime.utc(2026, 12, 25, 20, 0, 0);
+      final calmHop = _loudSpeechHop(samples: 4000, freqHz: 550.0, amp: 0.12);
+      EdgeHopTelemetry? lastTelemetry;
+      for (int u = 0; u < transcripts.length; u++) {
+        final bt = t0.add(Duration(seconds: u * 3));
+        for (int i = 0; i < 4; i++) {
+          engine.processHop(hopSamples: calmHop, nowUtc: bt.add(Duration(milliseconds: i * 250)));
+        }
+        engine.processHop(hopSamples: _quietHop(), nowUtc: bt.add(const Duration(seconds: 1)));
+        lastTelemetry = engine.processHop(hopSamples: _quietHop(), nowUtc: bt.add(const Duration(milliseconds: 1250))).telemetry;
+        await engine.waitForPendingVerifications();
+      }
+      expect(events, isEmpty);
+      expect(lastTelemetry!.positiveVotes, 0);
+
+      // Now fused multi-token shout from Whisper-Base: "Helphelphelphelph" -> triggers immediately
+      final fusedEngine = EdgeAiEngine(
+        manifest: pkg.manifest,
+        runner: _ScriptedTfliteRunner(const [0.05, 0.20, 0.70, 0.05]),
+        whisperGateway: _ScriptedWhisperGateway(
+          (_) => const WhisperTranscriptionResult(
+            ok: true,
+            rawText: 'Helphelphelphelph',
+            segments: [WhisperTranscriptSegment(text: 'Helphelphelphelph', noSpeechProb: 0.15, avgLogProb: -0.40)],
+            inferenceMs: 510.0,
+          ),
+        ),
+        onAsyncDetection: events.add,
+      );
+      await fusedEngine.initializeDetectors();
+      final ft0 = DateTime.utc(2026, 12, 25, 20, 5, 0);
+      for (int i = 0; i < 4; i++) {
+        fusedEngine.processHop(hopSamples: calmHop, nowUtc: ft0.add(Duration(milliseconds: i * 250)));
+      }
+      fusedEngine.processHop(hopSamples: _quietHop(), nowUtc: ft0.add(const Duration(seconds: 1)));
+      fusedEngine.processHop(hopSamples: _quietHop(), nowUtc: ft0.add(const Duration(milliseconds: 1250)));
+      await fusedEngine.waitForPendingVerifications();
+      expect(events.length, 1);
+      expect(events.first.soundLabel, 'Distress keyword ("Help")');
+
+      engine.dispose();
+      fusedEngine.dispose();
+    });
+
+    test('Whisper garbles (Halthalth, Hyperhyperhyperhyper, Bachchaon, Bacau) rescue with DS-CNN & async race safety', () async {
+      final mgr = ModelManager();
+      final pkg = await mgr.loadFromAssets();
+      final strongHelpDscnn = _ScriptedTfliteRunner(const [0.02, 0.10, 0.80, 0.08]);
+      final responses = ['Halthalth.', 'Hyperhyperhyperhyper', 'Bacau!'];
+      int call = 0;
+      final gw = _ScriptedWhisperGateway((_) {
+        final t = responses[call++];
+        return WhisperTranscriptionResult(
+          ok: true,
+          rawText: t,
+          segments: [WhisperTranscriptSegment(text: t, noSpeechProb: 0.10, avgLogProb: -0.45)],
+          inferenceMs: 420.0,
+        );
+      });
+      final events = <EdgeDetectionEvent>[];
+      final engine = EdgeAiEngine(
+        manifest: pkg!.manifest,
+        runner: strongHelpDscnn,
+        whisperGateway: gw,
+        onAsyncDetection: events.add,
+      );
+      await engine.initializeDetectors();
+
+      final t0 = DateTime.utc(2026, 12, 25, 20, 10, 0);
+      final hop = _loudSpeechHop(samples: 4000, freqHz: 620.0, amp: 0.30);
+      for (int u = 0; u < 3; u++) {
+        final bt = t0.add(Duration(seconds: u * 3));
+        for (int i = 0; i < 4; i++) {
+          engine.processHop(hopSamples: hop, nowUtc: bt.add(Duration(milliseconds: i * 250)));
+        }
+        engine.processHop(hopSamples: _quietHop(), nowUtc: bt.add(const Duration(seconds: 1)));
+        engine.processHop(hopSamples: _quietHop(), nowUtc: bt.add(const Duration(milliseconds: 1250)));
+        await engine.waitForPendingVerifications();
+      }
+      expect(events.length, 1);
+
+      // Verify async race safety: old Utterance #1 finishing late as chatter_veto does not delete Utterance #2 pending hit
+      final fusion = DecisionFusionEngine(requiredVotes: 3);
+      final r1 = DateTime.utc(2026, 12, 25, 20, 20, 0);
+      fusion.ingestHopSignals(
+        signals: [
+          DetectionSignal(detectorId: 'dscnn', tier: DetectorTier.tier1FastHop, label: 'help', score: 0.70, timestampUtc: r1),
+        ],
+        nowUtc: r1,
+        rmsDb: -18.0,
+        hasMotionSpike: false,
+        deferTier1ToWhisper: true,
+        labelFormatter: (s) => s,
+      );
+      final r2 = r1.add(const Duration(seconds: 2));
+      fusion.ingestHopSignals(
+        signals: [
+          DetectionSignal(detectorId: 'dscnn', tier: DetectorTier.tier1FastHop, label: 'bachao', score: 0.75, timestampUtc: r2),
+        ],
+        nowUtc: r2,
+        rmsDb: -18.0,
+        hasMotionSpike: false,
+        deferTier1ToWhisper: true,
+        labelFormatter: (s) => s,
+      );
+      expect(fusion.currentVotes, 2);
+      // Old Utterance #1 sealed at r1 + 500ms resolves late with chatter_veto; r2 (at r1 + 2000ms) must survive!
+      fusion.ingestUtteranceSignals(
+        utterance: AudioUtterance(
+          utteranceId: 'u1',
+          pcmSamples: Float32List(1600),
+          sampleRateHz: 16000,
+          durationSeconds: 0.1,
+          rmsDb: -25.0,
+          peak: 0.2,
+          tier1HintScore: 0.70,
+          triggeredByVad: true,
+          triggeredByKws: true,
+          timestampUtc: r1.add(const Duration(milliseconds: 500)),
+        ),
+        signals: [
+          DetectionSignal(
+            detectorId: 'whisper_hinglish_base_q5_1',
+            tier: DetectorTier.tier2UtteranceVerifier,
+            label: 'chatter_veto',
+            score: 0.90,
+            isContradiction: true,
+            transcript: 'Haan batao',
+            timestampUtc: r1.add(const Duration(milliseconds: 500)),
+          ),
+        ],
+        nowUtc: r1.add(const Duration(milliseconds: 500)),
+        labelFormatter: (s) => s,
+      );
+      expect(fusion.currentVotes, 1);
+      engine.dispose();
+    });
+
+    test('AudioStreamHub removes microphone DC bias on speech while leaving constant test stubs untouched', () {
+      final hub = AudioStreamHub(windowSamples: 16000, sampleRateHz: 16000);
+      final rawSpeech = _loudSpeechHop(samples: 4000, freqHz: 600.0, amp: 0.30);
+      final biasedSpeech = Float32List(rawSpeech.length);
+      for (int i = 0; i < rawSpeech.length; i++) {
+        biasedSpeech[i] = (rawSpeech[i] + 0.08).clamp(-1.0, 1.0);
+      }
+      hub.pushHop(biasedSpeech);
+      double cleanSum = 0.0;
+      for (final s in hub.lastCleanHop) {
+        cleanSum += s;
+      }
+      expect((cleanSum / hub.lastCleanHop.length).abs(), lessThan(0.003));
+
+      // Constant stub check (preserves existing phase1/ui constant-amplitude energy checks)
+      final constantStub = Float32List.fromList(List.filled(4000, 0.4));
+      final energy = hub.pushHop(constantStub);
+      expect(energy.peak, closeTo(0.4, 0.001));
+    });
   });
 }

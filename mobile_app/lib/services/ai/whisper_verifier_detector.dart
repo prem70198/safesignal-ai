@@ -64,7 +64,7 @@ class MethodChannelWhisperGateway implements WhisperVerifierGateway {
             'assetPath': modelAssetPath,
             'threads': threads,
             'audioCtx': audioCtx,
-            'language': 'en',
+            'language': 'auto',
           }) ??
           false;
       _initialized = ok;
@@ -153,31 +153,38 @@ class MethodChannelWhisperGateway implements WhisperVerifierGateway {
 /// Tier-2 Event-Driven Offline Speech Verifier (`ggml-hinglish-base-q5_1.bin` @ `ac=512`).
 class WhisperCppVerifierDetector implements DistressDetector {
   static const String defaultAssetPath = 'flutter_assets/assets/ml/ggml-hinglish-base-q5_1.bin';
-  static const String defaultPrompt = 'Help! Bachao!';
+  static const String defaultPrompt =
+      'Help! Bachao! बचाओ! Tell me batao, chalao, hello, what is happening.';
 
-  // Distress keywords (English + Hinglish/Hindi variants, never matching batao/hatao)
+  // Distress keywords (English + Hinglish/Hindi variants, never matching batao/hatao/bachon)
   static final RegExp helpRegex = RegExp(
-    r'(?:\b(help|helped|helping|hellp|halpe?|helpp|helphel)\b|हेल्प|हैल्प)',
+    r'(?:\b(?:help|helped|helping|hellp|halpe?|helpp|helphel)\b|हेल्प|हैल्प)',
     caseSensitive: false,
   );
+  // Fused no-space shout repetitions observed in Whisper output ("Helphelphelphelph")
+  static final RegExp fusedHelpRegex = RegExp(
+    r'\b(?:help|halp|halpe){2,}[ph]*\b',
+    caseSensitive: false,
+  );
+  static final RegExp _helpUnitRegex = RegExp(r'help|halp', caseSensitive: false);
   static final RegExp bachaoRegex = RegExp(
-    r'(?:\bbh?ach(?:a+[ouvwa]+|a*o+|u+|a*w+)(?:[oauwv]*)\b|बचाओ|बचाव|बचो|बचाइए|बचाय[ेै]|بچاؤ|بچاو)',
+    r'(?:\bbh?ach(?:ch)?(?:a+[ouvwa]+n?|o+|u+|a*w+)(?:[oauwv]*)\b|\bbacau\b|बचाओ|बचाव|बचो|बचाइए|बचाय[ेै]|बचाएँ|بچاؤ|بچاو)',
     caseSensitive: false,
   );
   // Shortened "bacha" / "bachcha" / "bachan" stem: real Hinglish outputs on fast bursts ("Bacha bacha bacha"),
-  // but an isolated "bacha" in calm speech ("ek bacha", "Haan bacha") must NOT trigger unless Tier-1 strongly agrees (>= 0.80).
+  // but an isolated "bacha" in calm speech ("ek bacha", "Haan bacha") stays suppressed unless Tier-1 agrees.
   static final RegExp bachaStemRegex = RegExp(
-    r'(?:\bbh?ach(?:a+|ch+a+|an)\b|बचा\b|بچا)',
+    r'(?:\bbh?ach(?:a+|ch+a+|ch+an|an)\b|बचा\b|بچا)',
     caseSensitive: false,
   );
-  // Real clipped-scream garbles observed in benchmark for 'help' (no trailing boundary so repeated 'Halthalthalthal' matches)
+  // Real clipped-scream & Hinglish garbles observed in benchmark/stress tests
   static final RegExp phoneticNearRegex = RegExp(
-    r'(?:\b(?:health|halth|halph|halphal|halp|harp|alp))',
+    r'(?:\b(?:health|halth\w*|halph\w*|halfalf\w*|halp|harp|alp|bukhya)\b|\bhaal\s+phaal\b|\bhyper(?:hyper)+\w*|\bfalf\s+falf\b)',
     caseSensitive: false,
   );
   // Conversational lookalikes in Hindi/Hinglish/English that must strictly suppress Tier-1 FPs
   static final RegExp lookalikeVetoRegex = RegExp(
-    r'(?:\b(batao|bata|bataav|bataw|batana|bataiye|tataav|tata|ataav|aataav|aatao|atao|atah|atthao|patao|pataw|hatao|hata|hatana|hataav|satao|sata|khao|lao|jao|aao|chalo|chalao|dikhao|bulao|sunao|lagao|pachao|machao|becho|tao|tow|hello|helo)\b|बताओ|बता|बताइए|हटाओ|हटा|चलाओ|चलो|खाओ|जाओ|आओ|दिखाओ|बुलाओ|सुनाओ|हेलो)',
+    r'(?:\b(batao|bata|bataav|bataw|batana|bataiye|tataav|tata|ataav|aataav|aatao|atao|atah|atthao|patao|pataw|hatao|hata|hatana|hataav|satao|sata|khao|lao|jao|aao|chalo|chalao|dikhao|bulao|sunao|lagao|pachao|machao|becho|tao|tow|hello|helo|bachon|bachchon)\b|बताओ|बता|बताइए|हटाओ|हटा|चलाओ|चलो|खाओ|जाओ|आओ|दिखाओ|बुलाओ|सुनाओ|हेलो|बच्चों)',
     caseSensitive: false,
   );
 
@@ -229,7 +236,9 @@ class WhisperCppVerifierDetector implements DistressDetector {
       final clean = normalizeTranscript(s.text);
       if (clean.isEmpty || s.noSpeechProb >= 0.60) continue;
       // Allow slightly lower logprob (-1.25 vs -0.95) strictly for shouted distress matches
-      final isDistressToken = helpRegex.hasMatch(clean) || bachaoRegex.hasMatch(clean);
+      final isDistressToken = helpRegex.hasMatch(clean) ||
+          fusedHelpRegex.hasMatch(clean) ||
+          bachaoRegex.hasMatch(clean);
       final minLogProb = isDistressToken ? -1.25 : -0.95;
       if (s.avgLogProb > minLogProb) {
         kept.add(clean);
@@ -266,24 +275,50 @@ class WhisperCppVerifierDetector implements DistressDetector {
     final filtered = filterReliableSegments(res);
     final rawClean = normalizeTranscript(res.rawText);
 
-    List<String> extractBachaTokens(String txt, {required double hintScore}) {
+    List<String> extractHelpTokens(String txt) {
+      final hits = <String>[];
+      final consumedSpans = <(int, int)>[];
+      for (final m in fusedHelpRegex.allMatches(txt)) {
+        consumedSpans.add((m.start, m.end));
+        final word = m.group(0) ?? '';
+        final repeats = _helpUnitRegex.allMatches(word).length;
+        hits.addAll(List.filled(repeats > 0 ? repeats : 1, 'help'));
+      }
+      for (final m in helpRegex.allMatches(txt)) {
+        final overlapped = consumedSpans.any((s) => m.start >= s.$1 && m.end <= s.$2);
+        if (!overlapped) {
+          hits.add('help');
+        }
+      }
+      return hits;
+    }
+
+    List<String> extractBachaTokens(String txt, {required double hintScore, required double nonTrigMax}) {
       final explicit = bachaoRegex.allMatches(txt).map((m) => m.group(0) ?? 'bachao').toList();
       final stems = bachaStemRegex.allMatches(txt).map((m) => m.group(0) ?? 'bacha').toList();
       final words = txt.split(RegExp(r'[\s,.\-!?]+')).where((w) => w.isNotEmpty).toList();
-      // Accept repeated "bacha bacha..." OR standalone short shout ONLY when DS-CNN strongly agrees (>= 0.80)
-      final allowStems = stems.length >= 2 || (stems.isNotEmpty && words.length <= 3 && hintScore >= 0.80);
+      final bool tier1FavorsDistress = hintScore >= 0.50 && hintScore > nonTrigMax;
+      final allowStems = stems.length >= 2 || (stems.isNotEmpty && words.length <= 3 && tier1FavorsDistress);
       return [...explicit, if (allowStems) ...stems];
     }
 
     var evalText = filtered;
-    var helpMatches = helpRegex.allMatches(evalText).map((m) => m.group(0) ?? 'help').toList();
-    var bachaoMatches = extractBachaTokens(evalText, hintScore: utterance.tier1HintScore);
+    var helpMatches = extractHelpTokens(evalText);
+    var bachaoMatches = extractBachaTokens(
+      evalText,
+      hintScore: utterance.tier1HintScore,
+      nonTrigMax: utterance.tier1NonTriggerMax,
+    );
 
     // If strict segment logprob dropped a genuine shouted "Help"/"Bachao" that appears in rawText
     // without a lookalike word, recover it directly from rawText so high no_speech_prob doesn't silence it.
     if (helpMatches.isEmpty && bachaoMatches.isEmpty && rawClean.isNotEmpty && !lookalikeVetoRegex.hasMatch(rawClean)) {
-      final rawHelp = helpRegex.allMatches(rawClean).map((m) => m.group(0) ?? 'help').toList();
-      final rawBachao = extractBachaTokens(rawClean, hintScore: utterance.tier1HintScore);
+      final rawHelp = extractHelpTokens(rawClean);
+      final rawBachao = extractBachaTokens(
+        rawClean,
+        hintScore: utterance.tier1HintScore,
+        nonTrigMax: utterance.tier1NonTriggerMax,
+      );
       if (rawHelp.isNotEmpty || rawBachao.isNotEmpty) {
         evalText = rawClean;
         helpMatches = rawHelp;
@@ -299,10 +334,8 @@ class WhisperCppVerifierDetector implements DistressDetector {
 
     // Suppress isolated casual single mention inside calm multi-word conversation ("Can you help me fix this?")
     final totalMatches = helpMatches.length + bachaoMatches.length;
-    final isCasualConversationMention = totalMatches == 1 &&
-        wordCount >= 5 &&
-        utterance.tier1HintScore < 0.45 &&
-        utterance.rmsDb < -26.0;
+    final tier1Margin = utterance.tier1HintScore - utterance.tier1NonTriggerMax;
+    final isCasualConversationMention = totalMatches == 1 && wordCount >= 5 && tier1Margin < 0.25;
 
     final signals = <DetectionSignal>[];
     if ((helpMatches.isNotEmpty || bachaoMatches.isNotEmpty) && !isCasualConversationMention) {
@@ -322,7 +355,11 @@ class WhisperCppVerifierDetector implements DistressDetector {
           transcript: displayTranscript,
           latencyMs: res.inferenceMs,
           timestampUtc: utterance.timestampUtc,
-          metadata: {'utteranceId': utterance.utteranceId},
+          metadata: {
+            'utteranceId': utterance.utteranceId,
+            'wordCount': wordCount,
+            'explicitMatchCount': totalMatches,
+          },
         ),
       );
       return signals;
@@ -339,13 +376,17 @@ class WhisperCppVerifierDetector implements DistressDetector {
           transcript: displayTranscript,
           latencyMs: res.inferenceMs,
           timestampUtc: utterance.timestampUtc,
-          metadata: {'utteranceId': utterance.utteranceId},
+          metadata: {
+            'utteranceId': utterance.utteranceId,
+            'wordCount': wordCount,
+          },
         ),
       );
       return signals;
     }
 
-    if (phoneticNearRegex.hasMatch(displayTranscript)) {
+    final phoneticMatches = phoneticNearRegex.allMatches(displayTranscript).length;
+    if (phoneticMatches > 0) {
       signals.add(
         DetectionSignal(
           detectorId: detectorId,
@@ -356,7 +397,11 @@ class WhisperCppVerifierDetector implements DistressDetector {
           transcript: displayTranscript,
           latencyMs: res.inferenceMs,
           timestampUtc: utterance.timestampUtc,
-          metadata: {'utteranceId': utterance.utteranceId},
+          metadata: {
+            'utteranceId': utterance.utteranceId,
+            'wordCount': wordCount,
+            'phoneticHits': phoneticMatches,
+          },
         ),
       );
       return signals;
@@ -371,7 +416,10 @@ class WhisperCppVerifierDetector implements DistressDetector {
         transcript: displayTranscript,
         latencyMs: res.inferenceMs,
         timestampUtc: utterance.timestampUtc,
-        metadata: {'utteranceId': utterance.utteranceId},
+        metadata: {
+          'utteranceId': utterance.utteranceId,
+          'wordCount': wordCount,
+        },
       ),
     );
     return signals;

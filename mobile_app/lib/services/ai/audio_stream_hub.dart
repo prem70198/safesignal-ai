@@ -7,6 +7,7 @@ class AudioStreamHub {
   final int sampleRateHz;
 
   late final Float32List _ringWindow;
+  Float32List _lastCleanHop = Float32List(0);
   int _ringFilled = 0;
 
   AudioStreamHub({
@@ -18,6 +19,7 @@ class AudioStreamHub {
 
   bool get isWindowFull => _ringFilled >= windowSamples;
   Float32List get currentWindow => _ringWindow;
+  Float32List get lastCleanHop => _lastCleanHop;
 
   /// Converts little-endian PCM16 bytes to normalized float32 [-1.0, 1.0].
   static Float32List pcm16BytesToFloat32(Uint8List bytes) {
@@ -61,12 +63,20 @@ class AudioStreamHub {
     return (rmsDb: rmsDb, peak: peak, bars: bars);
   }
 
-  /// Softly removes slow microphone DC bias while keeping waveforms untouched for zero-bias frames.
+  /// Softly removes slow microphone DC bias while keeping pure zero/constant stubs untouched.
   static Float32List removeDcOffset(Float32List samples) {
     if (samples.isEmpty) return samples;
     double sum = 0.0;
+    double minVal = samples[0];
+    double maxVal = samples[0];
     for (int i = 0; i < samples.length; i++) {
-      sum += samples[i];
+      final v = samples[i];
+      sum += v;
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+    }
+    if ((maxVal - minVal) < 0.001) {
+      return samples;
     }
     final mean = sum / samples.length;
     if (mean.abs() < 0.002) {
@@ -80,7 +90,9 @@ class AudioStreamHub {
   }
 
   ({double rmsDb, double peak, List<double> bars}) pushHop(Float32List hopSamples) {
-    final hopLen = math.min(hopSamples.length, windowSamples);
+    final cleanHop = removeDcOffset(hopSamples);
+    _lastCleanHop = cleanHop;
+    final hopLen = math.min(cleanHop.length, windowSamples);
     if (hopLen > 0) {
       if (hopLen < windowSamples) {
         _ringWindow.setRange(0, windowSamples - hopLen, _ringWindow, hopLen);
@@ -88,16 +100,17 @@ class AudioStreamHub {
       _ringWindow.setRange(
         windowSamples - hopLen,
         windowSamples,
-        hopSamples,
-        hopSamples.length - hopLen,
+        cleanHop,
+        cleanHop.length - hopLen,
       );
       _ringFilled = math.min(windowSamples, _ringFilled + hopLen);
     }
-    return computeEnergyAndBars(hopSamples);
+    return computeEnergyAndBars(cleanHop);
   }
 
   void reset() {
     _ringWindow.fillRange(0, _ringWindow.length, 0.0);
+    _lastCleanHop = Float32List(0);
     _ringFilled = 0;
   }
 }

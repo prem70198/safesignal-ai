@@ -34,7 +34,7 @@ class WhisperNativeBridge(context: Context) {
     private var configuredAudioCtx: Int = 512
 
     @Volatile
-    private var configuredLanguage: String = "en"
+    private var configuredLanguage: String = "auto"
 
     companion object {
         private var libLoaded = false
@@ -64,7 +64,7 @@ class WhisperNativeBridge(context: Context) {
         assetPath: String,
         requestedThreads: Int,
         audioCtx: Int,
-        language: String = "en",
+        language: String = "auto",
         callback: (Boolean) -> Unit,
     ) {
         if (!libLoaded) {
@@ -79,7 +79,7 @@ class WhisperNativeBridge(context: Context) {
             val cores = Runtime.getRuntime().availableProcessors()
             configuredThreads = min(max(2, requestedThreads), max(2, cores))
             configuredAudioCtx = max(0, audioCtx)
-            configuredLanguage = language.ifBlank { "en" }
+            configuredLanguage = language.ifBlank { "auto" }
             val ptr = nativeInitFromAsset(appContext.assets, assetPath)
             ctxPtr = ptr
             val ok = ptr != 0L

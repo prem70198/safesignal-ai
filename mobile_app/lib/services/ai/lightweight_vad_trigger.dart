@@ -175,6 +175,7 @@ class UtteranceBuffer {
   double _maxPeak = 0.0;
   double _maxRmsDb = -90.0;
   double _maxTier1Score = 0.0;
+  double _maxTier1NonTrigger = 0.0;
   String? _bestTier1Label;
   bool _triggeredByVad = false;
   bool _triggeredByKws = false;
@@ -202,6 +203,7 @@ class UtteranceBuffer {
     required bool hasMotionSpike,
     required DateTime timestampUtc,
     double tier1HintScore = 0.0,
+    double tier1NonTriggerMax = 0.0,
     String? tier1HintLabel,
     bool kwsCandidateActive = false,
   }) {
@@ -228,6 +230,7 @@ class UtteranceBuffer {
         _maxPeak = peak;
         _maxRmsDb = rmsDb;
         _maxTier1Score = tier1HintScore;
+        _maxTier1NonTrigger = tier1NonTriggerMax;
         _bestTier1Label = tier1HintLabel;
         _triggeredByVad = vadActive;
         _triggeredByKws = kwsCandidateActive;
@@ -242,8 +245,9 @@ class UtteranceBuffer {
     _activeSamples += samples.length;
     if (peak > _maxPeak) _maxPeak = peak;
     if (rmsDb > _maxRmsDb) _maxRmsDb = rmsDb;
-    if (tier1HintScore > _maxTier1Score) {
+    if (tier1HintScore >= _maxTier1Score) {
       _maxTier1Score = tier1HintScore;
+      _maxTier1NonTrigger = tier1NonTriggerMax;
       _bestTier1Label = tier1HintLabel;
     }
     if (vadActive) _triggeredByVad = true;
@@ -292,12 +296,31 @@ class UtteranceBuffer {
     _activeChunks.clear();
     _activeSamples = 0;
 
-    // Peak-normalize safely to 0.85 only if above tiny floor, matching benchmark & test_whisper_live.py
-    if (_maxPeak > 0.015) {
-      final scale = 0.85 / _maxPeak;
+    // Spike-resistant peak normalization: prevent single-sample clicks/plosives from squashing speech,
+    // and smoothly fade boundaries into zero padding for Whisper encoder stability.
+    const int frameLen = 320;
+    double maxVoiceBlockPeak = 0.0;
+    for (int f = leadPad; f + frameLen <= offset; f += frameLen) {
+      double sq = 0.0;
+      for (int i = 0; i < frameLen; i++) {
+        final s = combined[f + i];
+        sq += s * s;
+      }
+      final blockAmp = math.sqrt(sq / frameLen) * 3.0;
+      if (blockAmp > maxVoiceBlockPeak) maxVoiceBlockPeak = blockAmp;
+    }
+    final double refPeak = math.max(maxVoiceBlockPeak, _maxPeak * 0.45);
+    if (refPeak > 0.015) {
+      final scale = 0.85 / refPeak;
       for (int i = leadPad; i < offset; i++) {
         combined[i] = (combined[i] * scale).clamp(-1.0, 1.0);
       }
+    }
+    final fadeLen = math.min(128, (offset - leadPad) ~/ 4);
+    for (int i = 0; i < fadeLen; i++) {
+      final w = (i + 1) / fadeLen;
+      combined[leadPad + i] *= w;
+      combined[offset - 1 - i] *= w;
     }
 
     _seq++;
@@ -309,6 +332,7 @@ class UtteranceBuffer {
       rmsDb: _maxRmsDb,
       peak: _maxPeak,
       tier1HintScore: _maxTier1Score,
+      tier1NonTriggerMax: _maxTier1NonTrigger,
       tier1HintLabel: _bestTier1Label,
       triggeredByVad: _triggeredByVad,
       triggeredByKws: _triggeredByKws,

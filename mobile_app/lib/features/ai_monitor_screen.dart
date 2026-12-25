@@ -191,19 +191,27 @@ class _AiMonitorScreenState extends State<AiMonitorScreen> with SingleTickerProv
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: isListening && state.aiGateOpen ? AppColors.tealSoftBg : AppColors.surfaceElevated,
+                              color: isListening && state.aiCooldownRemainingSeconds > 0
+                                  ? const Color(0xFFFEF3C7)
+                                  : (isListening && state.aiGateOpen
+                                      ? AppColors.tealSoftBg
+                                      : AppColors.surfaceElevated),
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
                               !isListening
                                   ? 'MIC STOPPED'
-                                  : (state.aiGateOpen ? 'GATE OPEN · ANALYZING' : 'QUIET · SAVING BATTERY'),
+                                  : (state.aiCooldownRemainingSeconds > 0
+                                      ? 'COOLDOWN · ${state.aiCooldownRemainingSeconds}s'
+                                      : (state.aiGateOpen ? 'GATE OPEN · ANALYZING' : 'QUIET · SAVING BATTERY')),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
-                                color: isListening && state.aiGateOpen ? SSColors.teal : AppColors.textMuted,
+                                color: isListening && state.aiCooldownRemainingSeconds > 0
+                                    ? const Color(0xFFB45309)
+                                    : (isListening && state.aiGateOpen ? SSColors.teal : AppColors.textMuted),
                               ),
                             ),
                           ),
@@ -243,8 +251,18 @@ class _AiMonitorScreenState extends State<AiMonitorScreen> with SingleTickerProv
                               style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
                           Text('Latency: ${state.aiLastInferenceMs.toStringAsFixed(1)} ms',
                               style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
-                          Text('Votes: ${state.aiPositiveVotes}/${state.aiVoteRequired}',
-                              style: const TextStyle(fontSize: 11.5, color: SSColors.teal, fontWeight: FontWeight.w700)),
+                          Text(
+                            state.aiCooldownRemainingSeconds > 0
+                                ? 'Votes: Cooldown (${state.aiCooldownRemainingSeconds}s)'
+                                : 'Votes: ${state.aiPositiveVotes}/${state.aiVoteRequired}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: state.aiCooldownRemainingSeconds > 0
+                                  ? const Color(0xFFB45309)
+                                  : SSColors.teal,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                           Text(
                             state.aiWhisperActive
                                 ? 'Tier-2 Whisper: ${state.aiWhisperCount} (${state.aiLastWhisperMs.toStringAsFixed(0)} ms)'

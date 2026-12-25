@@ -69,6 +69,7 @@ class EdgeHopTelemetry {
   final int whisperInferenceCount;
   final double lastWhisperMs;
   final String lastTranscript;
+  final int cooldownRemainingSeconds;
 
   const EdgeHopTelemetry({
     required this.rmsDb,
@@ -89,6 +90,7 @@ class EdgeHopTelemetry {
     this.whisperInferenceCount = 0,
     this.lastWhisperMs = 0.0,
     this.lastTranscript = '',
+    this.cooldownRemainingSeconds = 0,
   });
 }
 
@@ -120,6 +122,7 @@ class AudioUtterance {
   final double rmsDb;
   final double peak;
   final double tier1HintScore;
+  final double tier1NonTriggerMax;
   final String? tier1HintLabel;
   final bool triggeredByVad;
   final bool triggeredByKws;
@@ -134,6 +137,7 @@ class AudioUtterance {
     required this.rmsDb,
     required this.peak,
     required this.tier1HintScore,
+    this.tier1NonTriggerMax = 0.0,
     required this.triggeredByVad,
     required this.triggeredByKws,
     required this.timestampUtc,

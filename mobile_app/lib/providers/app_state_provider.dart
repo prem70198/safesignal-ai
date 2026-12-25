@@ -182,6 +182,7 @@ class AppStateProvider extends ChangeNotifier {
   double aiLastWhisperMs = 0.0;
   bool aiWhisperActive = false;
   bool aiIndependentVadActive = false;
+  int aiCooldownRemainingSeconds = 0;
   String? aiLastError;
   bool aiIsSmokeTestModel = false;
   bool isModelSignatureVerified = false;
@@ -931,6 +932,16 @@ class AppStateProvider extends ChangeNotifier {
         runner: runner,
         whisperGateway: _whisperGateway,
         onAsyncDetection: _handleEdgeDetectionEvent,
+        onAsyncTelemetry: (votes, cooldownSec, whisperCount, whisperMs, transcript, error) {
+          if (_disposed) return;
+          aiPositiveVotes = votes;
+          aiCooldownRemainingSeconds = cooldownSec;
+          aiWhisperCount = whisperCount;
+          aiLastWhisperMs = whisperMs;
+          aiLastTranscript = transcript;
+          aiLastError = error;
+          notifyListeners();
+        },
       );
       await _aiEngine!.initializeDetectors();
       aiWhisperActive = _aiEngine!.isWhisperActive;
@@ -973,6 +984,7 @@ class AppStateProvider extends ChangeNotifier {
           aiWhisperCount = res.telemetry.whisperInferenceCount;
           aiLastWhisperMs = res.telemetry.lastWhisperMs;
           aiIndependentVadActive = res.telemetry.independentVadActive;
+          aiCooldownRemainingSeconds = res.telemetry.cooldownRemainingSeconds;
           aiLastError = res.telemetry.lastInferenceError;
 
           if (res.detection != null) {
@@ -1020,6 +1032,7 @@ class AppStateProvider extends ChangeNotifier {
     aiLastWhisperMs = 0.0;
     aiWhisperActive = false;
     aiIndependentVadActive = false;
+    aiCooldownRemainingSeconds = 0;
     aiLastPeak = 0.0;
     aiLastError = null;
     liveWaveformBars = const [12.0, 16.0, 12.0, 16.0, 12.0];
@@ -1974,6 +1987,9 @@ class AppStateProvider extends ChangeNotifier {
 
   void markSafeFromDetect() {
     _detectTimer?.cancel();
+    _aiEngine?.resetCooldown();
+    aiPositiveVotes = 0;
+    aiCooldownRemainingSeconds = 0;
     if (isPracticeMode) {
       hasCompletedPracticeDrill = true;
       navigateTo(AppScreen.practice);

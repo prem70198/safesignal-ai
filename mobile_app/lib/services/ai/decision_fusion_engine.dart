@@ -49,8 +49,22 @@ class DecisionFusionEngine {
         (_keywordVotes.length + _pendingTier1Hits.length).clamp(0, requiredVotes),
         _screamVotes.length,
       ).clamp(0, requiredVotes);
-  bool isInCooldown(DateTime nowUtc) =>
-      _lastPromptAt != null && nowUtc.difference(_lastPromptAt!).inSeconds < cooldownSeconds;
+  bool isInCooldown(DateTime nowUtc) {
+    if (_lastPromptAt == null) return false;
+    final diffSec = nowUtc.difference(_lastPromptAt!).inSeconds;
+    return diffSec >= -2 && diffSec < cooldownSeconds;
+  }
+
+  int cooldownRemainingSeconds(DateTime nowUtc) {
+    if (_lastPromptAt == null) return 0;
+    final diffSec = nowUtc.difference(_lastPromptAt!).inSeconds;
+    if (diffSec < -2 || diffSec >= cooldownSeconds) return 0;
+    return (cooldownSeconds - diffSec).clamp(0, cooldownSeconds);
+  }
+
+  void resetCooldown() {
+    _lastPromptAt = null;
+  }
 
   void _pruneExpired(DateTime nowUtc) {
     final winMs = (quorumWindowSeconds * 1000).round();
@@ -183,27 +197,53 @@ class DecisionFusionEngine {
       return null;
     }
 
-    final pendingHitsSnapshot = List<_QuorumVoteEntry>.from(_pendingTier1Hits);
-    _pendingTier1Hits.clear();
-    final double effectiveHintScore =
-        utterance.tier1HintScore > _pendingTier1Score ? utterance.tier1HintScore : _pendingTier1Score;
-    final String? effectiveHintLabel = utterance.tier1HintLabel ?? _pendingTier1UtteranceLabel;
-    _pendingTier1UtteranceLabel = null;
+    final cutoff = utterance.timestampUtc.add(const Duration(milliseconds: 50));
+    final pendingHitsSnapshot = _pendingTier1Hits
+        .where((h) => !h.timestampUtc.isAfter(cutoff))
+        .toList(growable: false);
+    _pendingTier1Hits.removeWhere((h) => !h.timestampUtc.isAfter(cutoff));
+
+    double snapPeak = utterance.tier1HintScore;
+    String? snapLabel = utterance.tier1HintLabel;
+    for (final h in pendingHitsSnapshot) {
+      if (h.score > snapPeak) {
+        snapPeak = h.score;
+        snapLabel = h.label;
+      }
+    }
+    final double effectiveHintScore = snapPeak;
+    final String? effectiveHintLabel = snapLabel ?? _pendingTier1UtteranceLabel;
+    final double effectiveNonTriggerMax = utterance.tier1NonTriggerMax;
+
+    // Recompute residual peak for any newer in-flight utterances after cutoff
     _pendingTier1Score = 0.0;
+    _pendingTier1UtteranceLabel = null;
+    for (final h in _pendingTier1Hits) {
+      if (h.score > _pendingTier1Score) {
+        _pendingTier1Score = h.score;
+        _pendingTier1UtteranceLabel = h.label;
+      }
+    }
 
     bool vetoedByLookalike = false;
     bool phoneticNear = false;
+    int phoneticHits = 0;
+    int maxWordCount = 0;
     bool addedExplicitDistress = false;
 
     for (final sig in signals) {
+      final wc = (sig.metadata['wordCount'] as int?) ?? 0;
+      if (wc > maxWordCount) maxWordCount = wc;
       if (sig.isContradiction) {
         vetoedByLookalike = true;
       } else if (sig.isPhoneticNear) {
         phoneticNear = true;
+        final ph = (sig.metadata['phoneticHits'] as int?) ?? 1;
+        if (ph > phoneticHits) phoneticHits = ph;
       } else if (sig.isDistressCandidate && sig.tokenHits > 0) {
         addedExplicitDistress = true;
-        final totalCredited = math.max(sig.matchedTokens.length, pendingHitsSnapshot.length);
-        for (int idx = 0; idx < totalCredited; idx++) {
+        final tokensCount = sig.matchedTokens.isNotEmpty ? sig.matchedTokens.length : sig.tokenHits;
+        for (int idx = 0; idx < tokensCount; idx++) {
           final tok = idx < sig.matchedTokens.length ? sig.matchedTokens[idx] : sig.label;
           _keywordVotes.add(
             _QuorumVoteEntry(
@@ -218,15 +258,27 @@ class DecisionFusionEngine {
       }
     }
 
-    // Strict Tier-2 Gate:
-    // If Whisper clearly transcribed normal non-distress conversation (no distress tokens, not blank,
-    // no phonetic-near scream garble, no error), DO NOT let Tier-1 DS-CNN spikes force false votes!
-    // Rescue Tier-1 spaced hits ONLY when Whisper failed, returned blank (high-pitch scream),
-    // matched a verified phonetic-near garble, and was NOT vetoed by lookalike words.
-    if (!addedExplicitDistress && !vetoedByLookalike && effectiveHintScore >= 0.50) {
+    // Balanced Cascade Rescue Gate:
+    // - Always obey explicit lookalike vetoes ("batao", "hatao", "hello", "bachchon") and clear
+    //   multi-word normal sentences (>= 4 non-distress words).
+    // - Rescue Tier-1 hits when Whisper fails, returns blank "", hears verified phonetic-near
+    //   garbles ("Health", "Halthalth", "Hyperhyper"), or outputs short (<= 3w) garble while
+    //   Tier-1 DS-CNN strongly leads chatter/ambient.
+    if (!addedExplicitDistress && !vetoedByLookalike) {
       final hasVerifierFailure = signals.any((s) => s.error != null);
       final allTranscriptsEmpty = signals.every((s) => (s.transcript ?? '').isEmpty);
-      if (phoneticNear || allTranscriptsEmpty || hasVerifierFailure) {
+      final bool phoneticQualifies = phoneticNear &&
+          (phoneticHits >= 2 || maxWordCount <= 3) &&
+          effectiveHintScore >= (phoneticHits >= 2 ? 0.40 : 0.45);
+      final double tier1Margin = effectiveHintScore - effectiveNonTriggerMax;
+      final bool shortGarbleStrongDscnn = !allTranscriptsEmpty &&
+          maxWordCount > 0 &&
+          maxWordCount <= 3 &&
+          effectiveHintScore >= 0.72 &&
+          tier1Margin >= 0.20;
+
+      if ((phoneticQualifies) ||
+          ((allTranscriptsEmpty || hasVerifierFailure) && effectiveHintScore >= 0.50)) {
         if (pendingHitsSnapshot.isNotEmpty) {
           for (final h in pendingHitsSnapshot) {
             _keywordVotes.add(
@@ -250,6 +302,16 @@ class DecisionFusionEngine {
             ),
           );
         }
+      } else if (shortGarbleStrongDscnn) {
+        _keywordVotes.add(
+          _QuorumVoteEntry(
+            timestampUtc: nowUtc,
+            label: effectiveHintLabel ?? 'help',
+            score: effectiveHintScore,
+            sourceDetectorId: 'cascade_short_garble_rescue',
+            transcript: signals.isNotEmpty ? signals.first.transcript : null,
+          ),
+        );
       }
     }
 

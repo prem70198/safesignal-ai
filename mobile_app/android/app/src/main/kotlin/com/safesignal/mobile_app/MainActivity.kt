@@ -118,7 +118,7 @@ class MainActivity : FlutterActivity() {
                             ?: "flutter_assets/assets/ml/ggml-hinglish-base-q5_1.bin"
                         val threads = call.argument<Int>("threads") ?: 4
                         val audioCtx = call.argument<Int>("audioCtx") ?: 512
-                        val language = call.argument<String>("language") ?: "en"
+                        val language = call.argument<String>("language") ?: "auto"
                         bridge.initAsync(assetPath, threads, audioCtx, language) { ok ->
                             result.success(ok)
                         }

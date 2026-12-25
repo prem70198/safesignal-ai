@@ -171,7 +171,7 @@ Java_com_safesignal_mobile_1app_WhisperNativeBridge_nativeTranscribe(
     const char *promptChars = promptStr ? env->GetStringUTFChars(promptStr, nullptr) : nullptr;
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.language = (langChars && langChars[0] != '\0') ? langChars : "en";
+    params.language = (langChars && langChars[0] != '\0') ? langChars : "auto";
     params.translate = false;
     params.n_threads = std::max(1, static_cast<int>(numThreads));
     params.audio_ctx = std::max(0, static_cast<int>(audioCtx));

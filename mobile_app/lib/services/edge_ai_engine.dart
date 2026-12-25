@@ -31,6 +31,14 @@ class EdgeAiEngine {
   final int? devCooldownSecondsOverride;
   final bool enableAcousticScreamFallback;
   final void Function(EdgeDetectionEvent event)? onAsyncDetection;
+  final void Function(
+    int positiveVotes,
+    int cooldownRemainingSeconds,
+    int whisperInferenceCount,
+    double lastWhisperMs,
+    String lastTranscript,
+    String? lastError,
+  )? onAsyncTelemetry;
 
   late final AudioStreamHub _audioHub;
   late final LightweightVadTrigger _vadTrigger;
@@ -66,6 +74,7 @@ class EdgeAiEngine {
     WhisperVerifierGateway? whisperGateway,
     List<DistressDetector> extraDetectors = const [],
     this.onAsyncDetection,
+    this.onAsyncTelemetry,
   }) : enableAcousticScreamFallback =
             enableAcousticScreamFallback ?? !manifest.triggerClasses.contains('scream_panic') {
     _audioHub = AudioStreamHub(
@@ -168,6 +177,7 @@ class EdgeAiEngine {
     _totalHops++;
 
     final energy = _audioHub.pushHop(hopSamples);
+    final cleanHop = _audioHub.lastCleanHop;
     final rmsDb = energy.rmsDb;
     _lastPeak = energy.peak;
 
@@ -181,7 +191,7 @@ class EdgeAiEngine {
 
     // 2. Independent lightweight DSP VAD (completely decoupled from DS-CNN!)
     final vadResult = _vadTrigger.evaluateHop(
-      samples: hopSamples,
+      samples: cleanHop,
       rmsDb: rmsDb,
       noiseFloorDb: _ambientNoiseFloorDb,
       motionDeltaG: motionDeltaG,
@@ -189,7 +199,7 @@ class EdgeAiEngine {
 
     // 3. Run all fast Tier-1 & pluggable hop detectors
     final hopFrame = AudioHopFrame(
-      samples: hopSamples,
+      samples: cleanHop,
       rmsDb: rmsDb,
       peak: energy.peak,
       motionDeltaG: motionDeltaG,
@@ -210,6 +220,7 @@ class EdgeAiEngine {
 
     // Extract Tier-1 KWS telemetry & candidate hint
     double tier1HintScore = 0.0;
+    double tier1NonTriggerMax = 0.0;
     String? tier1HintLabel;
     bool kwsCandidateActive = false;
 
@@ -224,8 +235,10 @@ class EdgeAiEngine {
           if (s.classSummary.isNotEmpty) _lastClassSummary = s.classSummary;
         }
         final bestProb = (s.metadata['bestTrigProb'] as num?)?.toDouble() ?? s.score;
-        if (bestProb > tier1HintScore) {
+        final nonTrig = (s.metadata['nonTriggerMax'] as num?)?.toDouble() ?? 0.0;
+        if (bestProb >= tier1HintScore) {
           tier1HintScore = bestProb;
+          tier1NonTriggerMax = nonTrig;
           tier1HintLabel = (s.metadata['topTriggerLabel'] as String?) ?? s.label;
         }
         if (s.isDistressCandidate || s.metadata['candidateHint'] == true) {
@@ -256,12 +269,13 @@ class EdgeAiEngine {
 
     // 5. Complete-word UtteranceBuffer -> schedules async Tier-2 Whisper + future utterance verifiers
     final sealed = _utteranceBuffer.pushHop(
-      samples: hopSamples,
+      samples: cleanHop,
       rmsDb: rmsDb,
       peak: energy.peak,
       vadActive: vadResult.isSpeechOrDistressActive,
       kwsCandidateActive: kwsCandidateActive,
       tier1HintScore: tier1HintScore,
+      tier1NonTriggerMax: tier1NonTriggerMax,
       tier1HintLabel: tier1HintLabel,
       hasMotionSpike: hasMotionSpike,
       timestampUtc: now,
@@ -291,9 +305,15 @@ class EdgeAiEngine {
         whisperInferenceCount: _whisperInferenceCount,
         lastWhisperMs: _lastWhisperMs,
         lastTranscript: _lastTranscript,
+        cooldownRemainingSeconds: _fusionEngine.cooldownRemainingSeconds(now),
       ),
       detection: hopDetection,
     );
+  }
+
+  /// Clears post-alert cooldown so immediate re-verification works after wearer dismisses an alert.
+  void resetCooldown() {
+    _fusionEngine.resetCooldown();
   }
 
   /// Flushes any partially captured utterance (useful at stream end or deterministic tests).
@@ -346,8 +366,22 @@ class EdgeAiEngine {
           nowUtc: utterance.timestampUtc,
           labelFormatter: formatSoundLabel,
         );
-        if (evt != null && !_disposed) {
-          onAsyncDetection?.call(evt);
+        if (!_disposed) {
+          final wallNow = DateTime.now().toUtc();
+          final telemetryNow = wallNow.difference(utterance.timestampUtc).abs().inSeconds < 60
+              ? wallNow
+              : utterance.timestampUtc;
+          onAsyncTelemetry?.call(
+            _fusionEngine.currentVotes,
+            _fusionEngine.cooldownRemainingSeconds(telemetryNow),
+            _whisperInferenceCount,
+            _lastWhisperMs,
+            _lastTranscript,
+            _lastInferenceError,
+          );
+          if (evt != null) {
+            onAsyncDetection?.call(evt);
+          }
         }
       } finally {
         _queuedVerifications--;
